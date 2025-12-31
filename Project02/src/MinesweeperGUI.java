@@ -8,7 +8,10 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.util.Objects;
+
 
 public class MinesweeperGUI extends JFrame {
 
@@ -226,12 +229,14 @@ public class MinesweeperGUI extends JFrame {
         private int safeCellsToReveal;
         private int safeCellsRevealed = 0;
         private boolean[][] revealed;
+        private boolean[][] flagged;
 
         private int lastClickedRow = -1;
         private int lastClickedCol = -1;
 
         private ImageIcon explosionIcon;
         private ImageIcon bombIcon;
+        private ImageIcon flagIcon;
 
         private final Color[] COUNT_COLORS = {
                 null, // 0 = unused
@@ -258,6 +263,7 @@ public class MinesweeperGUI extends JFrame {
 
             cells = new JButton[rows][cols];
             revealed = new boolean[rows][cols];
+            flagged = new boolean[rows][cols];
 
             // total safe cells = all cells - bombs
             safeCellsToReveal = rows * cols - grid.getNumBombs();
@@ -286,6 +292,16 @@ public class MinesweeperGUI extends JFrame {
             Image scaledBomb = rawBomb.getScaledInstance(25, 25, Image.SCALE_SMOOTH);
             bombIcon = new ImageIcon(scaledBomb);
 
+            // flag image setup
+            flagIcon = new ImageIcon(
+                    Objects.requireNonNull(
+                            getClass().getResource("/images/flag.png")
+                    )
+            );
+            Image rawFlag = flagIcon.getImage();
+            Image scaledFlag = rawFlag.getScaledInstance(25, 25, Image.SCALE_SMOOTH);
+            flagIcon = new ImageIcon(scaledFlag);
+
             setLayout(new GridLayout(rows, cols));
             buildBoard();
 
@@ -306,10 +322,42 @@ public class MinesweeperGUI extends JFrame {
 
                     activeCellButton(btn);
 
+                    btn.addMouseListener(new MouseAdapter() {
+                        @Override
+                        public void mousePressed(MouseEvent e) {
+                            if (gameOver) return;
+
+                            // right click toggles flag
+                            if (SwingUtilities.isRightMouseButton(e)) {
+                                int row = (int) btn.getClientProperty("row");
+                                int col = (int) btn.getClientProperty("col");
+                                toggleFlag(row, col);
+                            }
+                        }
+                    });
+
                     btn.addActionListener(this); // each button uses this listener
                     cells[r][c] = btn;
                     add(btn); // add to this panel
                 }
+            }
+        }
+
+        private void toggleFlag(int row, int col) {
+            // can't flag revealed cells
+            if (revealed[row][col]) {
+                return;
+            }
+
+            flagged[row][col] = !flagged[row][col];
+
+            JButton btn = cells[row][col];
+            if (flagged[row][col]) {
+                btn.setIcon(flagIcon);
+                btn.setText(""); // ensure no number text
+            } else {
+                btn.setIcon(null);
+                btn.setText("");
             }
         }
 
@@ -324,6 +372,11 @@ public class MinesweeperGUI extends JFrame {
             // retrieve row/col from client properties
             int row = (int) btnClicked.getClientProperty("row");
             int col = (int) btnClicked.getClientProperty("col");
+
+            // don't allow revealing flagged tiles
+            if (flagged[row][col]) {
+                return;
+            }
 
             // debug: show that clicks are working
 //            System.out.println("Clicked: (" + row + ", " + col + ")");
@@ -400,6 +453,7 @@ public class MinesweeperGUI extends JFrame {
             lastClickedRow = -1;
             lastClickedCol = -1;
             revealed = new boolean[rows][cols];
+            flagged = new boolean[rows][cols];
 
             updateInfoPanel(rows, cols, grid.getNumBombs(), safeCellsToReveal);
 
@@ -445,6 +499,11 @@ public class MinesweeperGUI extends JFrame {
                 return;
             }
 
+            // don't reveal flagged tiles via flood
+            if (flagged[row][col]) {
+                return;
+            }
+
             int count = grid.getCountAtLocation(row, col);
 
             // reveal this single cell (delegated)
@@ -477,6 +536,11 @@ public class MinesweeperGUI extends JFrame {
                 return;
             }
 
+            // don't reveal flagged tile
+            if (flagged[row][col]) {
+                return;
+            }
+
             // debug: Reveal clicked cell message
             System.out.println("Revealing (" + row + ", " + col + ") Bomb count = " + count);
 
@@ -500,8 +564,13 @@ public class MinesweeperGUI extends JFrame {
                 for (int c = 0; c < cols; c++) {
                     JButton btn = cells[r][c];
 
+                    // remove flags when revealing everything
+                    flagged[r][c] = false;
+                    btn.setIcon(null);
+                    btn.setText("");
+
                     if (grid.isBombAtLocation(r, c)) {
-//                        btn.setText("B"); // TODO: switch to bomb image later
+//                        btn.setText("B");
 //                        btn.setForeground(Color.RED);
                         // clicked bomb = go boom, other bombs = bomb icon
                         if (r == lastClickedRow && c == lastClickedCol) {

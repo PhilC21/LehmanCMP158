@@ -2,6 +2,13 @@
 Phillip Casimir
 CMP158
 Project 02: Minesweeper
+
+YouTube Link: String
+
+Code was uploaded to GitHub as well.
+GitHub Link: https://github.com/PhilC21/LehmanCMP158/tree/main/Project02
+
+Note: I'm gonna keep working on this to add the right-click flag functionality as well as some sound effects.
 */
 
 import java.util.Random;
